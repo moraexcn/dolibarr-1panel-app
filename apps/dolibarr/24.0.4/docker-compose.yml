@@ -21,7 +21,6 @@ services:
       DOLI_URL_ROOT: "${DOLI_URL_ROOT}"
       DOLI_ADMIN_LOGIN: "${DOLI_ADMIN_LOGIN}"
       DOLI_ADMIN_PASSWORD: "${DOLI_ADMIN_PASSWORD}"
-      DOLI_CRON_KEY: "${DOLI_CRON_KEY}"
       DOLI_COMPANY_NAME: "${DOLI_COMPANY_NAME}"
       DOLI_COMPANY_COUNTRYCODE: "${DOLI_COMPANY_COUNTRYCODE}"
       WWW_USER_ID: 1000
@@ -50,7 +49,7 @@ services:
     networks:
       - 1panel-network
     environment:
-      DOLI_INSTALL_AUTO: 1
+      DOLI_INSTALL_AUTO: 0
       DOLI_PROD: 1
       DOLI_INSTANCE_UNIQUE_ID: "${DOLI_INSTANCE_UNIQUE_ID}"
       DOLI_DB_TYPE: mysqli
@@ -60,13 +59,75 @@ services:
       DOLI_DB_USER: "${PANEL_DB_USER}"
       DOLI_DB_PASSWORD: "${PANEL_DB_USER_PASSWORD}"
       DOLI_URL_ROOT: "${DOLI_URL_ROOT}"
-      DOLI_CRON: 1
+      DOLI_CRON: 0
       DOLI_CRON_KEY: "${DOLI_CRON_KEY}"
       DOLI_CRON_USER: "${DOLI_ADMIN_LOGIN}"
       WWW_USER_ID: 1000
       WWW_GROUP_ID: 1000
       PHP_INI_DATE_TIMEZONE: "${PHP_INI_DATE_TIMEZONE}"
       PHP_INI_MEMORY_LIMIT: "${PHP_INI_MEMORY_LIMIT}"
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        umask 027
+        install -d -m 0750 -g www-data /run/dolibarr-cron
+        printf '%s' "$$DOLI_CRON_KEY" > /run/dolibarr-cron/key
+        printf '%s' "$$DOLI_CRON_USER" > /run/dolibarr-cron/user
+        chgrp www-data /run/dolibarr-cron/key /run/dolibarr-cron/user
+        cat > /run/dolibarr-cron/run.php <<'PHP'
+        <?php
+        function cronFailure(string $$message): void
+        {
+            fwrite(STDERR, "Dolibarr cron: ".$$message.PHP_EOL);
+            exit(1);
+        }
+
+        $$key = file_get_contents(__DIR__.'/key');
+        $$login = file_get_contents(__DIR__.'/user');
+        if (!$$key || !$$login) {
+            cronFailure('Set the cron security key and admin login in 1Panel.');
+        }
+
+        define('NOLOGIN', 1);
+        define('NOSESSION', 1);
+        define('NOTOKENRENEWAL', 1);
+        define('NOREQUIREMENU', 1);
+        define('NOREQUIREHTML', 1);
+        define('NOREQUIREAJAX', 1);
+        define('USESUFFIXINLOG', '_cron');
+        require '/var/www/htdocs/master.inc.php';
+
+        $$configuredKey = getDolGlobalString('CRON_KEY');
+        if (($$argv[1] ?? '') === '--sync') {
+            if ($$configuredKey !== $$key) {
+                if (!empty($$dolibarr_main_db_readonly)) {
+                    cronFailure('The database is read-only.');
+                }
+                require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
+                if (dolibarr_set_const($$db, 'CRON_KEY', $$key, 'chaine', 0, '', 0) !== 1) {
+                    cronFailure('Could not save the 1Panel cron security key.');
+                }
+            }
+            exit(0);
+        }
+
+        if ($$configuredKey !== $$key) {
+            cronFailure('The database key differs from the 1Panel setting. Recreate the cron container to synchronize it.');
+        }
+
+        $$runner = '/var/www/scripts/cron/cron_run_jobs.php';
+        $$argv = [$$runner, $$key, $$login];
+        $$argc = count($$argv);
+        require $$runner;
+        PHP
+        chgrp www-data /run/dolibarr-cron/run.php
+        su -s /bin/sh -c '/usr/local/bin/php /run/dolibarr-cron/run.php --sync' www-data
+        echo 'Dolibarr cron: security key synchronized.'
+        cat > /etc/cron.d/dolibarr <<'CRON'
+        */5 * * * * root /bin/su -s /bin/sh -c '/usr/local/bin/php /run/dolibarr-cron/run.php' www-data > /proc/1/fd/1 2> /proc/1/fd/2
+        CRON
+        exec /usr/sbin/cron -f
     volumes:
       - ./data/documents:/var/www/documents
       - ./data/custom:/var/www/html/custom

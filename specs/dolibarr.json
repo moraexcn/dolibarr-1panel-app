@@ -134,7 +134,6 @@
         "DOLI_URL_ROOT": "${DOLI_URL_ROOT}",
         "DOLI_ADMIN_LOGIN": "${DOLI_ADMIN_LOGIN}",
         "DOLI_ADMIN_PASSWORD": "${DOLI_ADMIN_PASSWORD}",
-        "DOLI_CRON_KEY": "${DOLI_CRON_KEY}",
         "DOLI_COMPANY_NAME": "${DOLI_COMPANY_NAME}",
         "DOLI_COMPANY_COUNTRYCODE": "${DOLI_COMPANY_COUNTRYCODE}",
         "WWW_USER_ID": "1000",
@@ -158,7 +157,7 @@
         "./data/custom:/var/www/html/custom"
       ],
       "environment": {
-        "DOLI_INSTALL_AUTO": "1",
+        "DOLI_INSTALL_AUTO": "0",
         "DOLI_PROD": "1",
         "DOLI_INSTANCE_UNIQUE_ID": "${DOLI_INSTANCE_UNIQUE_ID}",
         "DOLI_DB_TYPE": "mysqli",
@@ -168,14 +167,19 @@
         "DOLI_DB_USER": "${PANEL_DB_USER}",
         "DOLI_DB_PASSWORD": "${PANEL_DB_USER_PASSWORD}",
         "DOLI_URL_ROOT": "${DOLI_URL_ROOT}",
-        "DOLI_CRON": "1",
+        "DOLI_CRON": "0",
         "DOLI_CRON_KEY": "${DOLI_CRON_KEY}",
         "DOLI_CRON_USER": "${DOLI_ADMIN_LOGIN}",
         "WWW_USER_ID": "1000",
         "WWW_GROUP_ID": "1000",
         "PHP_INI_DATE_TIMEZONE": "${PHP_INI_DATE_TIMEZONE}",
         "PHP_INI_MEMORY_LIMIT": "${PHP_INI_MEMORY_LIMIT}"
-      }
+      },
+      "command": [
+        "/bin/sh",
+        "-ec",
+        "umask 027\ninstall -d -m 0750 -g www-data /run/dolibarr-cron\nprintf '%s' \"$$DOLI_CRON_KEY\" > /run/dolibarr-cron/key\nprintf '%s' \"$$DOLI_CRON_USER\" > /run/dolibarr-cron/user\nchgrp www-data /run/dolibarr-cron/key /run/dolibarr-cron/user\ncat > /run/dolibarr-cron/run.php <<'PHP'\n<?php\nfunction cronFailure(string $$message): void\n{\n    fwrite(STDERR, \"Dolibarr cron: \".$$message.PHP_EOL);\n    exit(1);\n}\n\n$$key = file_get_contents(__DIR__.'/key');\n$$login = file_get_contents(__DIR__.'/user');\nif (!$$key || !$$login) {\n    cronFailure('Set the cron security key and admin login in 1Panel.');\n}\n\ndefine('NOLOGIN', 1);\ndefine('NOSESSION', 1);\ndefine('NOTOKENRENEWAL', 1);\ndefine('NOREQUIREMENU', 1);\ndefine('NOREQUIREHTML', 1);\ndefine('NOREQUIREAJAX', 1);\ndefine('USESUFFIXINLOG', '_cron');\nrequire '/var/www/htdocs/master.inc.php';\n\n$$configuredKey = getDolGlobalString('CRON_KEY');\nif (($$argv[1] ?? '') === '--sync') {\n    if ($$configuredKey !== $$key) {\n        if (!empty($$dolibarr_main_db_readonly)) {\n            cronFailure('The database is read-only.');\n        }\n        require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';\n        if (dolibarr_set_const($$db, 'CRON_KEY', $$key, 'chaine', 0, '', 0) !== 1) {\n            cronFailure('Could not save the 1Panel cron security key.');\n        }\n    }\n    exit(0);\n}\n\nif ($$configuredKey !== $$key) {\n    cronFailure('The database key differs from the 1Panel setting. Recreate the cron container to synchronize it.');\n}\n\n$$runner = '/var/www/scripts/cron/cron_run_jobs.php';\n$$argv = [$$runner, $$key, $$login];\n$$argc = count($$argv);\nrequire $$runner;\nPHP\nchgrp www-data /run/dolibarr-cron/run.php\nsu -s /bin/sh -c '/usr/local/bin/php /run/dolibarr-cron/run.php --sync' www-data\necho 'Dolibarr cron: security key synchronized.'\ncat > /etc/cron.d/dolibarr <<'CRON'\n*/5 * * * * root /bin/su -s /bin/sh -c '/usr/local/bin/php /run/dolibarr-cron/run.php' www-data > /proc/1/fd/1 2> /proc/1/fd/2\nCRON\nexec /usr/sbin/cron -f\n"
+      ]
     }
   ],
   "form_fields": [
@@ -354,16 +358,16 @@
         "zh": "定时任务安全密钥"
       },
       "description": {
-        "en": "Random key shared by the web and cron services. Keep it secret and unchanged after installation.",
-        "es-es": "Random key shared by the web and cron services. Keep it secret and unchanged after installation.",
-        "ja": "Random key shared by the web and cron services. Keep it secret and unchanged after installation.",
-        "ms": "Random key shared by the web and cron services. Keep it secret and unchanged after installation.",
-        "pt-br": "Random key shared by the web and cron services. Keep it secret and unchanged after installation.",
-        "ru": "Random key shared by the web and cron services. Keep it secret and unchanged after installation.",
-        "ko": "Random key shared by the web and cron services. Keep it secret and unchanged after installation.",
-        "zh-Hant": "Web 與 cron 服務共用的隨機密鑰；安裝後請保密並保持不變。",
-        "zh": "Web 与 cron 服务共用的随机密钥；安装后请保密并保持不变。",
-        "tr": "Random key shared by the web and cron services. Keep it secret and unchanged after installation."
+        "en": "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it.",
+        "es-es": "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it.",
+        "ja": "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it.",
+        "ms": "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it.",
+        "pt-br": "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it.",
+        "ru": "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it.",
+        "ko": "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it.",
+        "zh-Hant": "排程容器啟動時會將此密鑰同步到 Dolibarr。修改後請重新建立排程容器。",
+        "zh": "定时任务容器启动时将此密钥同步到 Dolibarr。修改后请重建定时任务容器。",
+        "tr": "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it."
       },
       "random": true,
       "required": true,

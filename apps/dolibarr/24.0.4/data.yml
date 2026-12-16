@@ -169,16 +169,16 @@ additionalProperties:
         zh: "定时任务安全密钥"
         tr: "Cron Security Key"
       description:
-        en: "Random key shared by the web and cron services. Keep it secret and unchanged after installation."
-        es-es: "Random key shared by the web and cron services. Keep it secret and unchanged after installation."
-        ja: "Random key shared by the web and cron services. Keep it secret and unchanged after installation."
-        ms: "Random key shared by the web and cron services. Keep it secret and unchanged after installation."
-        pt-br: "Random key shared by the web and cron services. Keep it secret and unchanged after installation."
-        ru: "Random key shared by the web and cron services. Keep it secret and unchanged after installation."
-        ko: "Random key shared by the web and cron services. Keep it secret and unchanged after installation."
-        zh-Hant: "Web 與 cron 服務共用的隨機密鑰；安裝後請保密並保持不變。"
-        zh: "Web 与 cron 服务共用的随机密钥；安装后请保密并保持不变。"
-        tr: "Random key shared by the web and cron services. Keep it secret and unchanged after installation."
+        en: "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it."
+        es-es: "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it."
+        ja: "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it."
+        ms: "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it."
+        pt-br: "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it."
+        ru: "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it."
+        ko: "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it."
+        zh-Hant: "排程容器啟動時會將此密鑰同步到 Dolibarr。修改後請重新建立排程容器。"
+        zh: "定时任务容器启动时将此密钥同步到 Dolibarr。修改后请重建定时任务容器。"
+        tr: "The cron service saves this key in Dolibarr on startup. Recreate the cron container after changing it."
       random: true
       required: true
       type: password
